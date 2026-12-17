@@ -14,7 +14,7 @@ IDE --TCP--> jrdwp client ==WebSocket (ws/wss)==> nginx --> jrdwp server --TCP--
 jrdwp fits when:
 
 - the JVM is reachable only through an HTTP(S) reverse proxy: no SSH, no Kubernetes access, no cloud tunnel, and perhaps only a corporate HTTP proxy on your side;
-- you want debug access narrower than SSH: only the JDWP ports you allow, no shell, a new key on every start, single-use tokens, and a server that exits after a set time.
+- you want a debug path with less surface than SSH: the server forwards only to the JDWP ports you allow, opens no shell, makes a new key on every start, accepts each token once, and exits after a set time. This limits where connections can go, not what a debugger can do once attached: it can run code with the JVM's privileges (see the warning below).
 
 Often something else is simpler:
 
@@ -51,7 +51,7 @@ Then attach your IDE's remote debugger to `localhost:8876`.
 
 ### 1. Start the JVM with JDWP
 
-Bind JDWP to `127.0.0.1` so the only way in is through jrdwp:
+Bind JDWP to `127.0.0.1` so the network can reach it only through jrdwp. JDWP itself has no authentication, so any process on the JVM's host can still connect to that port directly, without jrdwp's key:
 
 ```bash
 java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:5005 -jar app.jar
@@ -129,7 +129,9 @@ The client reads its key from `JRDWP_KEY` if set, otherwise from `.jrdwp_key`.
 
 ## Security
 
-- Both sides listen on `127.0.0.1` by default. Keep the JVM's JDWP port on `127.0.0.1` too.
+- Both sides listen on `127.0.0.1` by default. Keep the JVM's JDWP port on `127.0.0.1` too. That keeps it off the network, not away from other processes on the same host.
+- An attached debugger can run code with the JVM's privileges. jrdwp limits which port a connection reaches, not what the debugger does after that.
+- The server checks each WebSocket request's token and JDWP port, but the client doesn't authenticate the debugger: anyone who can reach the running client's listener uses the tunnel without the key. Keep that listener reachable only by people you trust.
 - The server opens only the ports in `-allowed-jdwp-ports`.
 - The server makes a new random key on every start and shuts down after `-server-deadline` minutes.
 - Every connection carries an HMAC-SHA256 token bound to its JDWP port. A token is valid for 60 seconds either side of the server's clock, so keep clocks in sync, and it opens only one connection.
