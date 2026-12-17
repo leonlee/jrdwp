@@ -79,7 +79,7 @@ location /jrdwp {
 ./jrdwp -mode server -bind-port 9877 -server-host 127.0.0.1 -allowed-jdwp-ports 5005
 ```
 
-On startup the server binds its port and checks `-ws-path` before writing a new random key to `.jrdwp_key` (mode 0600) in its working directory. If either step fails, the existing key stays intact.
+On startup the server binds its port and checks `-ws-path` before writing a new random key to `.jrdwp_key` in its working directory. If either step fails, the existing key stays intact. On Unix the key file is created with mode 0600, but ACL entries it inherits from the working directory can still let other users read it. On Windows those inherited entries, where the filesystem supports them, are its only protection. Run the server from a working directory where new files are readable only by trusted accounts.
 
 The server shuts down after 60 minutes by default. Use `-server-deadline` to change the timeout.
 
