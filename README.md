@@ -118,7 +118,7 @@ Point a remote JVM debug configuration in IntelliJ IDEA, Eclipse or NetBeans at 
 | `-bind-host` | both | `127.0.0.1` | Address to listen on. `0.0.0.0` listens on all interfaces. |
 | `-bind-port` | both | `9876` | Port to listen on |
 | `-ws-path` | both | `jrdwp` | WebSocket path |
-| `-server-host` | both | this host | Client: jrdwp server host. Server: JVM host. |
+| `-server-host` | both | client: `127.0.0.1`, server: this host | Client: jrdwp server host. Server: JVM host. |
 | `-server-port` | client | `9877` | jrdwp server port |
 | `-ws-scheme` | client | `ws` | `ws` or `wss` |
 | `-ws-origin` | client | none | `Origin` header to send |

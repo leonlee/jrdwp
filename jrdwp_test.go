@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/rand"
+	"flag"
 	"io"
 	"net"
 	"net/http"
@@ -328,5 +329,20 @@ func TestClientPingsIdleSession(t *testing.T) {
 	case <-sessionDone:
 	case <-time.After(5 * time.Second):
 		t.Fatal("session stayed open after the debugger left")
+	}
+}
+
+func TestClientServerHostDefaultsToLoopback(t *testing.T) {
+	oldArgs, oldFlags := os.Args, flag.CommandLine
+	t.Cleanup(func() { os.Args, flag.CommandLine = oldArgs, oldFlags })
+	flag.CommandLine = flag.NewFlagSet("jrdwp", flag.ContinueOnError)
+	os.Args = []string{"jrdwp", "-jdwp-port", "5005"}
+
+	conf, err := parseFlags()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.serverHost != "127.0.0.1" {
+		t.Errorf("serverHost is %q, want 127.0.0.1", conf.serverHost)
 	}
 }
