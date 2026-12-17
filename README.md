@@ -83,7 +83,9 @@ On every start the server writes a new random key to `.jrdwp_key` (mode 0600) in
 
 ### 4. Give the key to the client
 
-Copy `.jrdwp_key` to the client's working directory, or put its contents in the client's `JRDWP_KEY` environment variable, which takes precedence over the file. Copy it again after every server restart. The key is never logged. Anyone who has it can open a debug session, so treat it like a password.
+Copy `.jrdwp_key` to the client's working directory, or put its contents in the client's `JRDWP_KEY` environment variable, which takes precedence over the file. The key is never logged. Anyone who has it can open a debug session, so treat it like a password.
+
+After every server restart, update the client's `.jrdwp_key` file or `JRDWP_KEY` environment variable with the new key, then restart the client. The client reads the key only at startup.
 
 ### 5. Start the jrdwp client on your machine
 
