@@ -79,7 +79,9 @@ location /jrdwp {
 ./jrdwp -mode server -bind-port 9877 -server-host 127.0.0.1 -allowed-jdwp-ports 5005
 ```
 
-On every start the server writes a new random key to `.jrdwp_key` (mode 0600) in its working directory. It shuts down after 60 minutes; change that with `-server-deadline`.
+On startup the server binds its port and checks `-ws-path` before writing a new random key to `.jrdwp_key` (mode 0600) in its working directory. If either step fails, the existing key stays intact.
+
+The server shuts down after 60 minutes by default. Use `-server-deadline` to change the timeout.
 
 ### 4. Give the key to the client
 
