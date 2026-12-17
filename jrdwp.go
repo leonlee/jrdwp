@@ -57,7 +57,7 @@ func parseFlags() (config, error) {
 	flag.StringVar(&conf.mode, "mode", modeClient, `jrdwp mode, "client" or "server"`)
 	flag.StringVar(&conf.bindHost, "bind-host", "127.0.0.1", "bind host, use 0.0.0.0 to listen on all interfaces")
 	flag.IntVar(&conf.bindPort, "bind-port", 9876, "bind port")
-	flag.StringVar(&conf.serverHost, "server-host", "", "client: jrdwp server host; server: JVM host")
+	flag.StringVar(&conf.serverHost, "server-host", "", "client: jrdwp server host (default 127.0.0.1); server: JVM host (default this host)")
 	flag.IntVar(&conf.serverPort, "server-port", 9877, "client: jrdwp server port")
 	flag.StringVar(&conf.wsScheme, "ws-scheme", "ws", `client: "ws" or "wss"`)
 	flag.StringVar(&conf.wsPath, "ws-path", "jrdwp", "websocket path")
@@ -74,6 +74,10 @@ func parseFlags() (config, error) {
 
 	switch conf.mode {
 	case modeClient:
+		// An empty host would build ws://:port, which proxies don't treat as loopback.
+		if conf.serverHost == "" {
+			conf.serverHost = "127.0.0.1"
+		}
 		if conf.wsScheme != "ws" && conf.wsScheme != "wss" {
 			return conf, fmt.Errorf("bad ws-scheme %q", conf.wsScheme)
 		}

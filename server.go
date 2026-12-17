@@ -45,21 +45,22 @@ type server struct {
 }
 
 func runServer(conf config) error {
-	// Bind first: a server that can't start must not replace a running server's key.
+	// Bind and register the route before replacing a running server's key.
 	ln, err := net.Listen("tcp", net.JoinHostPort(conf.bindHost, strconv.Itoa(conf.bindPort)))
 	if err != nil {
 		return err
 	}
 	defer ln.Close()
 
-	secret := newSecret()
-	if err := writeSecret(keyFile, secret); err != nil {
+	s := &server{jvmHost: conf.serverHost, allowedPorts: conf.allowedPorts, secret: newSecret()}
+	mux, err := s.mux(conf.wsPath)
+	if err != nil {
+		return err
+	}
+	if err := writeSecret(keyFile, s.secret); err != nil {
 		return err
 	}
 	log.Printf("wrote a new key to %s, copy it to the client's working directory", keyFile)
-
-	mux := http.NewServeMux()
-	mux.Handle(conf.wsPath, &server{jvmHost: conf.serverHost, allowedPorts: conf.allowedPorts, secret: secret})
 	log.Printf("serving websocket on %s%s", ln.Addr(), conf.wsPath)
 
 	time.AfterFunc(time.Duration(conf.serverDeadline)*time.Minute, func() {
@@ -68,6 +69,19 @@ func runServer(conf config) error {
 	})
 	httpServer := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	return httpServer.Serve(ln)
+}
+
+func (s *server) mux(path string) (mux *http.ServeMux, err error) {
+	mux = http.NewServeMux()
+	// Handle panics on an invalid pattern. Report it as a flag error.
+	defer func() {
+		if reason := recover(); reason != nil {
+			mux = nil
+			err = fmt.Errorf("bad ws-path: %v", reason)
+		}
+	}()
+	mux.Handle(path, s)
+	return mux, nil
 }
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {

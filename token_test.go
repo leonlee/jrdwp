@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -165,19 +166,27 @@ func TestWriteSecretReplacesKeyFile(t *testing.T) {
 	if _, err := readSecret(path); err == nil {
 		t.Error("read a key file from an older version, want error")
 	}
-	// Another user opened the old world-readable file and kept it open.
-	stale, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
+	// Another user opened the old world-readable file and kept it open. Windows
+	// won't replace a file that is open, and it has no Unix modes, so both of
+	// those checks are Unix only.
+	unix := runtime.GOOS != "windows"
+	var stale *os.File
+	if unix {
+		var err error
+		if stale, err = os.Open(path); err != nil {
+			t.Fatal(err)
+		}
+		defer stale.Close()
 	}
-	defer stale.Close()
 
 	secret := newSecret()
 	if err := writeSecret(path, secret); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := io.ReadAll(stale); string(got) != old {
-		t.Errorf("old handle reads %q, want the old contents", got)
+	if stale != nil {
+		if got, _ := io.ReadAll(stale); string(got) != old {
+			t.Errorf("old handle reads %q, want the old contents", got)
+		}
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
 		t.Errorf("%d files in key dir, want 1 (temp file left behind?)", len(entries))
@@ -186,7 +195,7 @@ func TestWriteSecretReplacesKeyFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mode := info.Mode().Perm(); mode != 0o600 {
+	if mode := info.Mode().Perm(); unix && mode != 0o600 {
 		t.Errorf("key file mode %o, want 600", mode)
 	}
 	got, err := readSecret(path)

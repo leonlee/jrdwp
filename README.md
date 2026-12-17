@@ -14,7 +14,7 @@ IDE --TCP--> jrdwp client ==WebSocket (ws/wss)==> nginx --> jrdwp server --TCP--
 jrdwp fits when:
 
 - the JVM is reachable only through an HTTP(S) reverse proxy: no SSH, no Kubernetes access, no cloud tunnel, and perhaps only a corporate HTTP proxy on your side;
-- you want debug access narrower than SSH: only the JDWP ports you allow, no shell, a new key on every start, single-use tokens, and a server that exits after a set time.
+- you want a debug path with less surface than SSH: the server forwards only to the JDWP ports you allow, opens no shell, makes a new key on every start, accepts each token once, and exits after a set time. This limits where connections can go, not what a debugger can do once attached: it can run code with the JVM's privileges (see the warning below).
 
 Often something else is simpler:
 
@@ -51,7 +51,7 @@ Then attach your IDE's remote debugger to `localhost:8876`.
 
 ### 1. Start the JVM with JDWP
 
-Bind JDWP to `127.0.0.1` so the only way in is through jrdwp:
+Bind JDWP to `127.0.0.1` so the network can reach it only through jrdwp. JDWP itself has no authentication, so any process on the JVM's host can still connect to that port directly, without jrdwp's key:
 
 ```bash
 java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:5005 -jar app.jar
@@ -79,11 +79,15 @@ location /jrdwp {
 ./jrdwp -mode server -bind-port 9877 -server-host 127.0.0.1 -allowed-jdwp-ports 5005
 ```
 
-On every start the server writes a new random key to `.jrdwp_key` (mode 0600) in its working directory. It shuts down after 60 minutes; change that with `-server-deadline`.
+On startup the server binds its port and checks `-ws-path` before writing a new random key to `.jrdwp_key` in its working directory. If either step fails, the existing key stays intact. On Unix the key file is created with mode 0600, but ACL entries it inherits from the working directory can still let other users read it. On Windows those inherited entries, where the filesystem supports them, are its only protection. Run the server from a working directory where new files are readable only by trusted accounts.
+
+The server shuts down after 60 minutes by default. Use `-server-deadline` to change the timeout.
 
 ### 4. Give the key to the client
 
-Copy `.jrdwp_key` to the client's working directory, or put its contents in the client's `JRDWP_KEY` environment variable, which takes precedence over the file. Copy it again after every server restart. The key is never logged. Anyone who has it can open a debug session, so treat it like a password.
+Copy `.jrdwp_key` to the client's working directory, or put its contents in the client's `JRDWP_KEY` environment variable, which takes precedence over the file. The key is never logged. Anyone who has it can open a debug session, so treat it like a password.
+
+After every server restart, update the client's `.jrdwp_key` file or `JRDWP_KEY` environment variable with the new key, then restart the client. The client reads the key only at startup.
 
 ### 5. Start the jrdwp client on your machine
 
@@ -116,7 +120,7 @@ Point a remote JVM debug configuration in IntelliJ IDEA, Eclipse or NetBeans at 
 | `-bind-host` | both | `127.0.0.1` | Address to listen on. `0.0.0.0` listens on all interfaces. |
 | `-bind-port` | both | `9876` | Port to listen on |
 | `-ws-path` | both | `jrdwp` | WebSocket path |
-| `-server-host` | both | this host | Client: jrdwp server host. Server: JVM host. |
+| `-server-host` | both | client: `127.0.0.1`, server: this host | Client: jrdwp server host. Server: JVM host. |
 | `-server-port` | client | `9877` | jrdwp server port |
 | `-ws-scheme` | client | `ws` | `ws` or `wss` |
 | `-ws-origin` | client | none | `Origin` header to send |
@@ -129,7 +133,9 @@ The client reads its key from `JRDWP_KEY` if set, otherwise from `.jrdwp_key`.
 
 ## Security
 
-- Both sides listen on `127.0.0.1` by default. Keep the JVM's JDWP port on `127.0.0.1` too.
+- Both sides listen on `127.0.0.1` by default. Keep the JVM's JDWP port on `127.0.0.1` too. That keeps it off the network, not away from other processes on the same host.
+- An attached debugger can run code with the JVM's privileges. jrdwp limits which port a connection reaches, not what the debugger does after that.
+- The server checks each WebSocket request's token and JDWP port, but the client doesn't authenticate the debugger: anyone who can reach the running client's listener uses the tunnel without the key. Keep that listener reachable only by people you trust.
 - The server opens only the ports in `-allowed-jdwp-ports`.
 - The server makes a new random key on every start and shuts down after `-server-deadline` minutes.
 - Every connection carries an HMAC-SHA256 token bound to its JDWP port. A token is valid for 60 seconds either side of the server's clock, so keep clocks in sync, and it opens only one connection.

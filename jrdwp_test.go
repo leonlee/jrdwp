@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/rand"
+	"flag"
 	"io"
 	"net"
 	"net/http"
@@ -198,6 +199,25 @@ func TestServerBindFailureKeepsKey(t *testing.T) {
 	}
 }
 
+func TestServerInvalidWSPathKeepsKey(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile(keyFile, []byte("live\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	conf := config{bindHost: "127.0.0.1", wsPath: "/debug/{app", serverDeadline: 1}
+	if err := runServer(conf); err == nil || !strings.Contains(err.Error(), "ws-path") {
+		t.Errorf("runServer returned %v, want a ws-path error", err)
+	}
+	got, err := os.ReadFile(keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "live\n" {
+		t.Error("invalid ws-path replaced the running server's key")
+	}
+}
+
 func TestReplayedTokenRejected(t *testing.T) {
 	jvm := startJVM(t, "")
 	wsURL := startServer(t, []int{jvm.port})
@@ -328,5 +348,20 @@ func TestClientPingsIdleSession(t *testing.T) {
 	case <-sessionDone:
 	case <-time.After(5 * time.Second):
 		t.Fatal("session stayed open after the debugger left")
+	}
+}
+
+func TestClientServerHostDefaultsToLoopback(t *testing.T) {
+	oldArgs, oldFlags := os.Args, flag.CommandLine
+	t.Cleanup(func() { os.Args, flag.CommandLine = oldArgs, oldFlags })
+	flag.CommandLine = flag.NewFlagSet("jrdwp", flag.ContinueOnError)
+	os.Args = []string{"jrdwp", "-jdwp-port", "5005"}
+
+	conf, err := parseFlags()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.serverHost != "127.0.0.1" {
+		t.Errorf("serverHost is %q, want 127.0.0.1", conf.serverHost)
 	}
 }

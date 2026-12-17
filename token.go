@@ -55,8 +55,11 @@ func newSecret() []byte {
 	return secret
 }
 
-// writeSecret replaces the key file with a new owner-only file. Rewriting it in
-// place would let anyone still holding the old file open read the new key.
+// writeSecret replaces the key file with a new file. Rewriting it in place would
+// let anyone still holding the old file open read the new key. The new file is
+// created with mode 0600 on Unix. ACL entries it inherits from the directory can
+// still grant others access, and on Windows they are all it has. On Windows the
+// replace also fails while another process holds the old file open.
 func writeSecret(path string, secret []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
 	if err != nil {
